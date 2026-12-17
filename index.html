@@ -53,12 +53,14 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #msg h1{font-size:clamp(40px,9vw,72px);line-height:1.05;margin:0 0 .2em;font-weight:700}
 #msg p{font-size:clamp(20px,3.6vw,26px);margin:.3em 0}
 #hint{position:fixed;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));text-align:center;color:var(--ink);font-size:21px;font-weight:700;pointer-events:none;padding:0 12px}
+#tip{font-size:16px;font-weight:400;color:var(--soft);margin-bottom:4px;transition:opacity .5s}
 #meter{display:inline-flex;align-items:center;gap:10px}
 #bar{width:140px;height:14px;border:2.5px solid var(--ink);border-radius:9px;overflow:hidden}
 #fill{height:100%;width:0;background:var(--red);transition:width .3s}
-.note{position:fixed;left:0;top:0;padding:12px 16px 14px;max-width:230px;background:var(--note);border:2.5px solid var(--ink);border-radius:14px 10px 16px 8px;box-shadow:4px 5px 0 var(--ink);font-size:19px;line-height:1.15;cursor:grab;touch-action:none;will-change:transform}
+.note{position:fixed;left:0;top:0;touch-action:none;user-select:none;-webkit-user-select:none;padding:12px 16px 14px;max-width:230px;background:var(--note);border:2.5px solid var(--ink);border-radius:14px 10px 16px 8px;box-shadow:4px 5px 0 var(--ink);font-size:19px;line-height:1.15;cursor:grab;touch-action:none;will-change:transform}
 .note b{display:block;font-size:15px;color:var(--red);margin-bottom:3px}
 .note.drag{cursor:grabbing}
+@media (max-width:500px){.note{max-width:180px;font-size:16px;padding:9px 12px 11px}.note b{font-size:13px}}
 #go{margin-top:18px;padding:12px 26px;min-height:48px;border:3px solid var(--ink);border-radius:16px 12px 18px 10px;background:var(--red);color:#fff;font-size:24px;font-weight:700;box-shadow:4px 5px 0 var(--ink);opacity:0;transform:translateY(10px);transition:.4s;pointer-events:none}
 #go.on{opacity:1;transform:none;pointer-events:auto}
 #go:focus-visible{outline:3px dashed var(--red);outline-offset:4px}
@@ -71,7 +73,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <button id="go" class="wob">Weiter</button>
   </div>
 </main>
-<div id="hint"><span id="meter"><span id="lbl">Wisch die Zettel weg</span> <span id="bar" class="wob"><span id="fill" style="display:block"></span></span></span></div>
+<div id="hint"><div id="tip">Tipp die Zettel an</div><span id="meter"><span id="lbl">Bring Ruhe rein</span> <span id="bar" class="wob"><span id="fill" style="display:block"></span></span></span></div>
 
 <style>
 #vid{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:var(--bg);opacity:0;pointer-events:none;transition:opacity .6s;overflow:auto;z-index:60}
@@ -235,7 +237,7 @@ async function unlock(pw){const k0=await crypto.subtle.importKey('raw',new TextE
  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(ENC.i)},k,b64(ENC.c)))}
 const gate=document.getElementById('gate'),pwI=document.getElementById('pw'),gerr=document.getElementById('gerr');
 document.getElementById('gform').addEventListener('submit',async e=>{e.preventDefault();gerr.textContent='';
- try{const code=await unlock(pwI.value);document.getElementById('code').textContent=code;pwI.blur();gate.classList.add('off');setTimeout(()=>gate.remove(),600)}
+ try{const code=await unlock(pwI.value);document.getElementById('code').textContent=code;pwI.blur();gate.classList.add('off');setTimeout(()=>{gate.remove();startDrift()},450)}
  catch(_){gerr.textContent='Hmm, das war es nicht. Nochmal?';gate.classList.remove('shake');void gate.offsetWidth;gate.classList.add('shake');pwI.select()}});
 const turb=document.getElementById('turb');
 let s=1;const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -254,20 +256,44 @@ const msg=document.getElementById('msg'),fill=document.getElementById('fill'),lb
 let notes=[],left=0;
 
 function blur(){const r=left/items.length;msg.style.filter=`blur(${(r*9).toFixed(1)}px)`;msg.style.opacity=(1-r*.55).toFixed(2);fill.style.width=((1-r)*100)+'%';
- if(left===0){lbl.textContent='Fokus: 100 %';go.classList.add('on');go.focus({preventScroll:true})}else lbl.textContent='Wisch die Zettel weg'}
+ const done=items.length-left;document.getElementById('tip').style.opacity=done?0:1;
+ if(left===0){lbl.textContent='Ruhe. Endlich.';go.classList.add('on');go.focus({preventScroll:true})}else lbl.textContent=done===0?'Bring Ruhe rein':left<=3?'Fast geschafft …':'Wird schon ruhiger …'}
 
+function bounds(n){return[-n.w*.35,innerWidth-n.w*.65,-n.h*.25,innerHeight-n.h-60]}
 function place(){
  notes.forEach(n=>n.el.remove());notes=[];left=items.length;go.classList.remove('on');
- const W=innerWidth,H=innerHeight;
+ const tiers=['e','e','e','e','m','m','m','m','m','h','h','h'].sort(()=>Math.random()-.5);
  items.forEach(([t,x],i)=>{
-  const el=document.createElement('div');el.className='note wob';el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',t+': '+x+' wegwischen');
+  const el=document.createElement('div');el.className='note';el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',t+': '+x+' fangen');
   el.innerHTML='<b></b><span></span>';el.firstChild.textContent=t;el.lastChild.textContent=x;document.body.appendChild(el);
-  const w=el.offsetWidth,hh=el.offsetHeight;
-  const n={el,x:Math.random()*(W-w*.55+20)-20,y:Math.random()*(H-hh-110)+20,r:(Math.random()-.5)*16,gone:false};
+  const n={el,w:el.offsetWidth,h:el.offsetHeight,r:(Math.random()-.5)*16,gone:false};
+  const[x0,x1,y0,y1]=bounds(n);n.x=x0+Math.random()*(x1-x0);n.y=y0+Math.random()*(y1-y0);
+  n.lv=LV[tiers[i]];n.base=n.lv.sp[0]+Math.random()*(n.lv.sp[1]-n.lv.sp[0]);n.turn=0;steer(n,performance.now()+Math.random()*500);
   set(n);notes.push(n);bind(n);
  });
- blur();
+ blur();startDrift();
 }
+let driftOn=false,lastT=0;
+const LV={
+ e:{sp:[45,75],ang:[.15,.45],gap:[900,1600],burst:0,dash:0},
+ m:{sp:[150,210],ang:[.4,.9],gap:[300,700],burst:.2,dash:0},
+ h:{sp:[340,460],ang:[.55,1],gap:[110,300],burst:.3,dash:.35}};
+const SC=()=>Math.max(.8,Math.min(1.4,innerWidth/390));
+function steer(n,t){const L=n.lv,cur=Math.atan2(n.vy||0,n.vx||1);
+ const a=n.turn?cur+(Math.random()<.5?-1:1)*Math.PI*(L.ang[0]+Math.random()*(L.ang[1]-L.ang[0])):Math.random()*Math.PI*2;
+ if(n.turn&&Math.random()<L.dash){const dir=n.x<innerWidth/2-n.w/2?1:-1,sp=(900+Math.random()*300)*SC();n.vx=dir*sp;n.vy=(Math.random()-.5)*sp*.35;n.vr=(Math.random()-.5)*120;n.turn=t+260+Math.random()*120;return}
+ const burst=Math.random()<L.burst?1.8:1,sp=Math.min(n.base*(.75+Math.random()*.5)*burst,820)*SC();
+ n.vx=Math.cos(a)*sp;n.vy=Math.sin(a)*sp;n.vr=(Math.random()-.5)*(n.lv===LV.h?70:n.lv===LV.m?28:10);
+ n.turn=t+(burst>1?150+Math.random()*150:L.gap[0]+Math.random()*(L.gap[1]-L.gap[0]))}
+function startDrift(){if(reduce||driftOn||document.getElementById('gate'))return;driftOn=true;lastT=performance.now();requestAnimationFrame(drift)}
+function drift(t){const dt=Math.min((t-lastT)/1000,.05);lastT=t;
+ const boost=1+(items.length-left)*.07;
+ for(const n of notes){if(n.gone)continue;const[x0,x1,y0,y1]=bounds(n);if(t>n.turn)steer(n,t);
+  n.x+=n.vx*boost*dt;n.y+=n.vy*boost*dt;n.r+=n.vr*dt;
+  if(n.x<x0){n.x=x0;n.vx=Math.abs(n.vx)}else if(n.x>x1){n.x=x1;n.vx=-Math.abs(n.vx)}
+  if(n.y<y0){n.y=y0;n.vy=Math.abs(n.vy)}else if(n.y>y1){n.y=y1;n.vy=-Math.abs(n.vy)}
+  set(n)}
+ if(left>0)requestAnimationFrame(drift);else driftOn=false}
 function set(n){n.el.style.transform=`translate(${n.x}px,${n.y}px) rotate(${n.r}deg)`}
 function fling(n,vx,vy){
  if(n.gone)return;n.gone=true;left--;blur();
@@ -279,16 +305,9 @@ function fling(n,vx,vy){
  n.el.style.pointerEvents='none';requestAnimationFrame(step);
 }
 function bind(n){
- let sx,sy,ox,oy,lx,ly,lt,vx=0,vy=0,moved=false;
- n.el.addEventListener('pointerdown',e=>{n.el.setPointerCapture(e.pointerId);n.el.classList.add('drag');sx=e.clientX;sy=e.clientY;ox=n.x;oy=n.y;lx=sx;ly=sy;lt=performance.now();moved=false;n.el.style.zIndex=50});
- n.el.addEventListener('pointermove',e=>{if(!n.el.hasPointerCapture(e.pointerId))return;
-  const t=performance.now(),dt=Math.max(t-lt,1);vx=(e.clientX-lx)/dt*16;vy=(e.clientY-ly)/dt*16;lx=e.clientX;ly=e.clientY;lt=t;
-  n.x=ox+e.clientX-sx;n.y=oy+e.clientY-sy;if(Math.hypot(e.clientX-sx,e.clientY-sy)>6)moved=true;set(n)});
- const up=e=>{n.el.classList.remove('drag');if(!moved){fling(n,0,0);return}
-  const fast=Math.hypot(vx,vy)>8,out=n.x<-40||n.y<-40||n.x>innerWidth-80||n.y>innerHeight-60;
-  if(fast||out)fling(n,vx,vy)};
- n.el.addEventListener('pointerup',up);
- n.el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fling(n,0,0)}});
+ const hit=e=>{if(e)e.preventDefault();const m=Math.hypot(n.vx,n.vy)||1;fling(n,n.vx/m*20,n.vy/m*20-8)};
+ n.el.addEventListener('pointerdown',hit);
+ n.el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')hit(e)});
 }
 const vid=document.getElementById('vid'),vv=document.getElementById('vv'),env=document.getElementById('env'),oe=document.getElementById('openEnv'),lo=document.getElementById('letterOut'),openB=document.getElementById('open'),vnote=document.getElementById('vnote'),sF=document.getElementById('sFront'),sB=document.getElementById('sBack'),vh=document.getElementById('vh'),peekImg=document.getElementById('peekImg'),fr=document.getElementById('frame');
 const POSTER=vv.getAttribute('poster');peekImg.src=POSTER;
